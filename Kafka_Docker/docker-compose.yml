@@ -1,0 +1,116 @@
+services:
+  postgres:
+    image: postgres:17.6
+    environment:
+      POSTGRES_DB: banco_exemplo
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgresql.conf:/etc/postgresql/postgresql.conf
+      - ./pg_hba.conf:/etc/postgresql/pg_hba.conf
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf -c hba_file=/etc/postgresql/pg_hba.conf
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: timescaledb
+    environment:
+      POSTGRES_DB: payments_db
+      POSTGRES_USER: ts_user
+      POSTGRES_PASSWORD: ts_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - timescaledb_data:/var/lib/postgresql/data
+    networks:
+      - app_network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ts_user -d payments_db" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    hostname: kafka
+    container_name: kafka
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9091,CONTROLLER://0.0.0.0:9093,EXTERNAL://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9091,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      CLUSTER_ID: "RJ1J5-PQRkWbtom6JG4DvA"
+    networks:
+      - app_network
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: [ "CMD", "kafka-topics", "--bootstrap-server", "localhost:9092", "--list" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  connect:
+    image: debezium/connect:2.3
+    depends_on:                       # Garante que o serviço connect só seja iniciado se:
+      kafka:
+        condition: service_started      # Se o kafka estiver iniciado
+      postgres:
+        condition: service_healthy      # Se o postgres estiver funcionando saudavelmente
+    environment:                      # Variáveis de ambiente
+      BOOTSTRAP_SERVERS: kafka:9091    # Aponta para o broker interno do Kafka
+      GROUP_ID: 1
+      CONFIG_STORAGE_TOPIC: connect_configs   # Tópico para armazenar configurações do conector
+      OFFSET_STORAGE_TOPIC: connect_offsets   # Tópico para armazenar offsets
+      STATUS_STORAGE_TOPIC: connect_statuses  # Tópico para armazenar status
+      CONNECT_REST_ADVERTISED_HOST_NAME: connect  # Especifica o nome do host que o Connect irá anunciar
+      CONNECT_BOOTSTRAP_SERVERS: kafka:9091   # Aponta para o broker interno do Kafka
+    ports:
+      - "8083:8083"                   # Expõe a porta 8083 do contêiner para a porta 8083 da sua máquina local (host)
+    networks:
+      - app_network
+
+  grafana:
+    image: grafana/grafana-oss:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - app_network
+    depends_on:
+      - timescaledb
+
+networks:
+  app_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  kafka_data:
+  timescaledb_data:
+  grafana_data:

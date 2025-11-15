@@ -1,0 +1,38 @@
+{
+  "name": "contas-postgres-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "postgres",
+    "database.port": "5432",
+    "database.user": "postgres",
+    "database.password": "postgres",
+    "database.dbname": "banco_exemplo",
+    "database.server.name": "banco-server",
+    "topic.prefix": "banco-server",
+    "table.include.list": "public.saldo",
+    "plugin.name": "pgoutput",
+    "slot.name": "debezium_slot",
+    "publication.name": "debezium_pub",
+    "snapshot.mode": "initial",
+
+
+    "decimal.handling.mode": "double",
+    "provide.transaction.metadata": "true",
+
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter.schemas.enable": "false",
+
+    "transforms": "filterFields,formatDatabaseTimestamp",
+
+    "transforms.filterFields.type": "org.apache.kafka.connect.transforms.ReplaceField$Value",
+    "transforms.filterFields.whitelist": "before,after,op,ts_ms,transaction",
+
+    "transforms.formatDatabaseTimestamp.type": "org.apache.kafka.connect.transforms.TimestampConverter$Value",
+    "transforms.formatDatabaseTimestamp.field": "ts_ms",
+    "transforms.formatDatabaseTimestamp.target.type": "string",
+    "transforms.formatDatabaseTimestamp.format": "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+    "transforms.formatDatabaseTimestamp.timezone": "UTC"
+  }
+}
